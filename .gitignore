@@ -1,0 +1,25 @@
+# Python files to ignore
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Session and Log files (Do NOT push to Git)
+whatsapp_session/
+whatsapp_session_mac_backup/
+seen_history.json
+seen_history.json.bak
+latest_posts.json
+latest_posts.csv
+logs/
+screenshots/
+linkedin_storage_state.json
+
+# n8n files
+database.sqlite
+
+# System / OS
+.DS_Store
+Thumbs.db
+desktop.ini

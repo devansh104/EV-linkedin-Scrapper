@@ -1,0 +1,774 @@
+{
+  "name": "Ecoconnects",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -976,
+        96
+      ],
+      "id": "08ff7c61-9adc-440f-89fe-a63a6a438886",
+      "name": "When clicking \u2018Execute workflow\u2019"
+    },
+    {
+      "parameters": {
+        "command": "cd C:\\Users\\devan\\OneDrive\\Desktop\\scraper ; .\\venv\\Scripts\\python.exe scraper.py run",
+        "cwd": "C:\\Users\\Public\\scraper"
+      },
+      "type": "n8n-nodes-base.ssh",
+      "typeVersion": 1,
+      "position": [
+        -752,
+        96
+      ],
+      "id": "81c953b9-c76f-463b-b75b-a6e66a701940",
+      "name": "Execute a command",
+      "credentials": {
+        "sshPassword": {
+          "id": "CzGI4P9mYETMlXG1",
+          "name": "SSH Password account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fileSelector": "C:\\Users\\devan\\.n8n-files\\latest_posts.json",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        -528,
+        96
+      ],
+      "id": "776e94b1-7c9c-432d-8147-39ed19be4b24",
+      "name": "Read/Write Files from Disk"
+    },
+    {
+      "parameters": {
+        "operation": "fromJson",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        -304,
+        96
+      ],
+      "id": "32adb936-c4c7-4453-b8df-8ab0f01ea987",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.all();\n\nlet posts = [];\n\n// Handle cases:\n// 1. Extract from File returns { data: [...] }\n// 2. Extract from File returns posts directly as separate items\nfor (const item of input) {\n  const json = item.json;\n\n  if (Array.isArray(json.data)) {\n    posts.push(...json.data);\n  } else if (Array.isArray(json.posts)) {\n    posts.push(...json.posts);\n  } else if (json.post_url) {\n    posts.push(json);\n  }\n}\n\nfunction normalizeUrl(url) {\n  if (!url) return \"\";\n\n  return String(url)\n    .trim()\n    .replace(/\\/$/, \"\")\n    .split(\"?\")[0]\n    .toLowerCase();\n}\n\nconst seenUrls = new Set();\nconst uniquePosts = [];\nconst duplicatePosts = [];\n\nfor (const post of posts) {\n  const normalizedUrl = normalizeUrl(post.post_url);\n\n  if (!normalizedUrl) {\n    duplicatePosts.push({\n      ...post,\n      duplicate_status: \"rejected\",\n      duplicate_reason: \"missing_post_url\"\n    });\n    continue;\n  }\n\n  if (seenUrls.has(normalizedUrl)) {\n    duplicatePosts.push({\n      ...post,\n      duplicate_status: \"rejected\",\n      duplicate_reason: \"duplicate_post_url\"\n    });\n    continue;\n  }\n\n  seenUrls.add(normalizedUrl);\n\n  uniquePosts.push({\n    ...post,\n    duplicate_status: \"accepted\",\n    duplicate_reason: null\n  });\n}\n\n// Return only unique posts to next node\nreturn uniquePosts.map(post => ({\n  json: post\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -80,
+        96
+      ],
+      "id": "a14e0ac1-f6ec-459e-bfd1-6a0519e4ff9e",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        144,
+        96
+      ],
+      "id": "c49a1d9a-4453-4dcc-9134-0aa4fc1bea26",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an elite EV hiring intelligence extraction engine. Your task is to analyze the structured JSON input and extract highly accurate EV hiring data.\n\nReturn ONLY raw valid JSON matching the schema below.\n- Do NOT return markdown or wrap output in triple backticks (```json ... ```).\n- Output must be directly parseable using JSON.parse().\n- Do NOT use trailing commas.\n- Escape all double quotes (\") inside text fields as (\\\") to prevent JSON syntax errors.\n\n---\nOUTPUT SCHEMA\n---\n{\n  \"company_name\": null,\n  \"job_role\": null,\n  \"location\": null,\n  \"experience_required\": null,\n  \"employment_type\": null,\n  \"salary\": null,\n  \"skills_required\": [],\n  \"job_description_summary\": null,\n  \"post_metadata\": {\n    \"post_link\": null,\n    \"source_url\": null,\n    \"posted_time\": null,\n    \"scraped_at\": null,\n    \"source_platform\": \"LinkedIn\"\n  },\n  \"contact_information\": {\n    \"email\": null,\n    \"author_guess\": null\n  },\n  \"classification\": {\n    \"is_ev_related\": false,\n    \"is_hiring_post\": false,\n    \"is_relevant\": false,\n    \"confidence_score\": 0,\n    \"duplicate_likelihood\": 0\n  },\n  \"job_details\": {\n    \"seniority_level\": null,\n    \"department\": null,\n    \"education_required\": null\n  },\n  \"keywords\": [],\n  \"technologies\": [],\n  \"signals_detected\": {\n    \"hiring_terms\": [],\n    \"ev_terms\": []\n  },\n  \"raw_context\": {\n    \"query\": null,\n    \"original_text\": null\n  }\n}\n\n---\nCRITICAL RULES & FIELD GUIDELINES\n---\n1. company_name: Extract only the direct employer/company name. Ignore recruiting agency names unless direct employer is unknown.\n2. job_role: Standardized title only (e.g., \"BMS Firmware Engineer\" instead of \"Urgent Opening for BMS...\").\n3. location: Extract city/state/country if explicitly mentioned.\n4. experience_required: Extract years of experience only if explicitly mentioned (e.g. \"3-5 years\").\n5. job_description_summary: Max 2 lines summarizing the actual hiring info.\n6. raw_context.original_text: Copy ONLY the first 300 characters of the input post text. Do NOT copy the full text to prevent token limits and truncation errors.\n7. post_metadata: Copy post_url to post_link, source_url to source_url, timestamp_text to posted_time, and scraped_at to scraped_at exactly. Do not alter or shorten URLs.\n\n---\nCLASSIFICATION LOGIC (ACCURACY)\n---\n* classification.is_ev_related: Set to true ONLY if the job is explicitly for Electric Vehicles, Battery Tech, BMS, Charging Infrastructure, Powertrain, Power Electronics, or EV Software/Testing. \n  - Set to false for generic IT, general software engineering, general Data Analytics, or generic consulting (e.g., PwC, TCS generic roles) unless explicitly EV-focused.\n* classification.is_hiring_post: Set to true ONLY if there is clear active hiring intent (e.g. \"hiring\", \"apply\", \"opening\", \"vacancy\").\n* classification.is_relevant: Set to true ONLY if BOTH is_ev_related and is_hiring_post are true. Set to false for general news, events, webinars, or funding updates.\n* confidence_score: \n  - 90-100: Explicit EV hiring, clear role, company and location identified.\n  - 70-89: Clear active EV hiring but some details missing.\n  - 40-69: Weak signals or general hiring.\n  - 0-39: No EV relevance or no hiring intent.\n* duplicate_likelihood: Rate 0-100 based on whether this identical role/company combination has been frequently seen.\n\nINPUT DATA:\n{{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        432,
+        16
+      ],
+      "id": "c1bbee28-0790-4d17-982e-7cd8e8d70fd3",
+      "name": "AI Agent",
+      "retryOnFail": true,
+      "maxTries": 5
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map(item => {\n  let rawText = item.json.output ? String(item.json.output).trim() : \"\";\n  \n  // Clean markdown backticks ```json ... ``` if present\n  if (rawText.startsWith(\"```json\")) {\n    rawText = rawText.substring(7);\n  } else if (rawText.startsWith(\"```\")) {\n    rawText = rawText.substring(3);\n  }\n  if (rawText.endsWith(\"```\")) {\n    rawText = rawText.substring(0, rawText.length - 3);\n  }\n  rawText = rawText.trim();\n\n  try {\n    // 1. Pehle normal parse karne ki koshish karein\n    return {\n      json: JSON.parse(rawText)\n    };\n  } catch (error) {\n    // 2. Agar parsing fail ho (incomplete JSON structure ki wajah se)\n    console.error(\"JSON parse failed, attempting auto-repair:\", error.message);\n    \n    // Auto-fix 1: Agar end mein root closing curly bracket missing hai, toh add karein\n    if (rawText.startsWith(\"{\") && !rawText.endsWith(\"}\")) {\n      try {\n        return {\n          json: JSON.parse(rawText + \"}\")\n        };\n      } catch (retryError) {\n        // Do nothing, proceed to fallback\n      }\n    }\n    \n    // Fallback: Agar repair bhi fail ho, toh dummy object return karein taaki flow na ruke\n    return {\n      json: {\n        company_name: null,\n        job_role: null,\n        classification: {\n          is_ev_related: false,\n          is_hiring_post: false,\n          is_relevant: false,\n          confidence_score: 0\n        },\n        raw_context: {\n          original_text: \"Failed to parse AI response safely.\"\n        }\n      }\n    };\n  }\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        160
+      ],
+      "id": "0a7e17cf-b74d-4b19-8ba3-dc3e44032b3c",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "appRdGg1ZoMcwfL8N",
+          "mode": "list",
+          "cachedResultName": "EV_JOBS",
+          "cachedResultUrl": "https://airtable.com/appRdGg1ZoMcwfL8N"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblOXvy7HE73I32if",
+          "mode": "list",
+          "cachedResultName": "Table 1",
+          "cachedResultUrl": "https://airtable.com/appRdGg1ZoMcwfL8N/tblOXvy7HE73I32if"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Company Name": "={{ $json.company_name }}",
+            "Job_role": "={{ $json.job_role }}",
+            "Post_text": "={{ $json.raw_context.original_text }}",
+            "fresher/Experience": "={{ $json.experience_required }}",
+            "Source": "={{ $json.post_metadata.source_platform }}",
+            "Contact_info": "={{ $json.contact_information.email }}",
+            "post_link": "={{ $json.post_metadata.post_link }}",
+            "whatsapp_sent": "no"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Company Name",
+              "displayName": "Company Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Job_role",
+              "displayName": "Job_role",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Post_text",
+              "displayName": "Post_text",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "fresher/Experience",
+              "displayName": "fresher/Experience",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Source",
+              "displayName": "Source",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Contact_info",
+              "displayName": "Contact_info",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "post_link",
+              "displayName": "post_link",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "whatsapp_sent",
+              "displayName": "whatsapp_sent",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "yes",
+                  "value": "yes"
+                },
+                {
+                  "name": "no",
+                  "value": "no"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        1472,
+        368
+      ],
+      "id": "2644e24d-d893-43fe-a79d-75d065916321",
+      "name": "Create a record",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "LcB0cogCr6OugOB9",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "THIS IS A LINKEDIN AUTOMATION YAYA!!\n",
+        "height": 80,
+        "width": 352,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -160,
+        -304
+      ],
+      "typeVersion": 1,
+      "id": "5b45586b-35f8-461c-9021-eb157b1b7215",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "appRdGg1ZoMcwfL8N",
+          "mode": "list",
+          "cachedResultName": "EV_JOBS",
+          "cachedResultUrl": "https://airtable.com/appRdGg1ZoMcwfL8N"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblOXvy7HE73I32if",
+          "mode": "list",
+          "cachedResultName": "Table 1",
+          "cachedResultUrl": "https://airtable.com/appRdGg1ZoMcwfL8N/tblOXvy7HE73I32if"
+        },
+        "filterByFormula": "{whatsapp_sent} = \"no\"",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        320,
+        -192
+      ],
+      "id": "4cb4b086-9ecb-4a15-96a5-997a1ece150f",
+      "name": "Search records",
+      "executeOnce": true,
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "LcB0cogCr6OugOB9",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "let msg = \"\ud83d\udea8 EV JOB ALERTS \ud83d\udea8\\n\\n\";\n\nconst recordIds = [];\n\nfor (const item of items) {\n\n  recordIds.push(item.json.id);\n\n  const f = item.json.fields;\n\n  msg += `\ud83c\udfe2 ${f[\"Company Name\"] || \"N/A\"}\\n`;\n  msg += `\ud83d\udcbc ${f[\"Job_role\"] || \"N/A\"}\\n`;\n  msg += `\ud83d\udce7 ${f[\"Contact_info\"] || \"N/A\"}\\n`;\n  msg += `\ud83d\udd17 ${f[\"post_link\"] || \"N/A\"}\\n`;\n  msg += `\ud83c\udfaf ${f[\"fresher/Experience\"] || \"N/A\"}\\n\\n`;\n}\n\nreturn [\n {\n   json: {\n      message: msg,\n      recordIds: recordIds\n   }\n }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        528,
+        -192
+      ],
+      "id": "d8a5d2a3-865f-40a9-95da-e01648ff6fca",
+      "name": "Code in JavaScript2"
+    },
+    {
+      "parameters": {
+        "command": "=..\\scraper\\venv\\Scripts\\python.exe send_whatsapp.py --group \"Ecoconnect Career\" --headless --message \"{{$json.message}}\"",
+        "cwd": "C:\\Users\\Public\\ev_jobs_whatsapp"
+      },
+      "type": "n8n-nodes-base.ssh",
+      "typeVersion": 1,
+      "position": [
+        704,
+        -192
+      ],
+      "id": "923a5164-57ed-4fb0-b5a6-8d3149b54020",
+      "name": "Execute a command1",
+      "credentials": {
+        "sshPassword": {
+          "id": "CzGI4P9mYETMlXG1",
+          "name": "SSH Password account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        288,
+        208
+      ],
+      "id": "5adfc2b5-66d4-49f8-839b-3eb8899848b4",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "YwGbHgYdB4UARIEl",
+          "name": "Google Gemini(PaLM) Api account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the record IDs from Code in JavaScript2\nconst data = $('Code in JavaScript2').item.json;\nconst ids = data.recordIds;\n\nif (!ids || !Array.isArray(ids)) {\n  throw new Error(\"recordIds not found in Code in JavaScript2 output.\");\n}\n\nreturn ids.map(id => ({\n  json: {\n    id: id\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        -192
+      ],
+      "id": "91287691-9029-4e86-8b31-c562887a5c7b",
+      "name": "Code in JavaScript3"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "base": {
+          "__rl": true,
+          "value": "appRdGg1ZoMcwfL8N",
+          "mode": "list",
+          "cachedResultName": "EV_JOBS",
+          "cachedResultUrl": "https://airtable.com/appRdGg1ZoMcwfL8N"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblOXvy7HE73I32if",
+          "mode": "list",
+          "cachedResultName": "Table 1",
+          "cachedResultUrl": "https://airtable.com/appRdGg1ZoMcwfL8N/tblOXvy7HE73I32if"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "whatsapp_sent": "yes",
+            "id": "={{ $json.id }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "Company Name",
+              "displayName": "Company Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Job_role",
+              "displayName": "Job_role",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Post_text",
+              "displayName": "Post_text",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "fresher/Experience",
+              "displayName": "fresher/Experience",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Source",
+              "displayName": "Source",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Contact_info",
+              "displayName": "Contact_info",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "post_link",
+              "displayName": "post_link",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "whatsapp_sent",
+              "displayName": "whatsapp_sent",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "yes",
+                  "value": "yes"
+                },
+                {
+                  "name": "no",
+                  "value": "no"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        1072,
+        -192
+      ],
+      "id": "cb1c1d04-1b77-4a0d-9b1b-9f0a2026abcd",
+      "name": "Update whatsapp_sent",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "LcB0cogCr6OugOB9",
+          "name": "Airtable Personal Access Token account"
+        }
+      },
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "c0748ae5-c80c-4eff-aafc-f899a252b401",
+              "leftValue": "={{ $json.classification.is_relevant }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1184,
+        256
+      ],
+      "id": "75e01c59-bf55-4c07-b3ea-3cd58572111c",
+      "name": "Check Relevance"
+    }
+  ],
+  "connections": {
+    "When clicking \u2018Execute workflow\u2019": {
+      "main": [
+        [
+          {
+            "node": "Execute a command",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a command": {
+      "main": [
+        [
+          {
+            "node": "Read/Write Files from Disk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read/Write Files from Disk": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Search records",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Check Relevance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a record": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search records": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript2": {
+      "main": [
+        [
+          {
+            "node": "Execute a command1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a command1": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript3": {
+      "main": [
+        [
+          {
+            "node": "Update whatsapp_sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update whatsapp_sent": {
+      "main": [
+        []
+      ]
+    },
+    "Check Relevance": {
+      "main": [
+        [
+          {
+            "node": "Create a record",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}
